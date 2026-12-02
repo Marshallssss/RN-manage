@@ -34,7 +34,14 @@ try{
  const r=await fetch(base+'/api/archive/'+id+'/file/'+ext,{headers:{cookie}});
  assert.equal(r.status,200);const blob=await r.blob();assert.ok(blob.size>200);if(ext==='pdf')pdf=blob;if(ext==='xlsx')workbook=blob;}
  const form=new FormData();form.set('file',pdf,'sample.pdf');const hist=await api('history',form);
- assert.match((await api('history/'+hist.id))[0].text,/再次修复/);
+ const extracted=await api('history/'+hist.id);
+ const entries=extracted.filter(i=>i.text.includes('REQ-7'));
+ assert.equal(entries.length,2);
+ assert.equal(entries[0].page,1);assert.match(entries[1].text,/再次修复/);
+ await api('history/'+entries[0].id+'/correct',{description:'人工校订文本',revision:0});
+ await assert.rejects(()=>api('history/'+entries[0].id+'/correct',{description:'过期写入',revision:0}));
+ const corrected=(await api('history/'+hist.id)).find(i=>i.id===entries[0].id);
+ assert.equal(corrected.text,entries[0].text);assert.equal(corrected.corrected,'人工校订文本');
  await api('tags',{name:'禁止公开',color:'#993333',blocked:true});
  await api('labels',{items:[{id:1,rev:1}],tag:1,remove:false});
  assert.equal((await api('query',{include:[1],exclude:[],page:1})).length,1);

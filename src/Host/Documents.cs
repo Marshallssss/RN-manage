@@ -19,8 +19,19 @@ static class Documents
             return row==null?Results.NotFound():Results.File((byte[])row["body"]!,format=="pdf"?"application/pdf":"application/octet-stream",$"RN-{id}.{format}");
         });
         api.MapGet("/history",()=>{using var db=store.Open();return Rows(db,"SELECT id,name,author FROM historical_docs ORDER BY id DESC");});
-        api.MapGet("/history/{id:long}",(long id)=>{using var db=store.Open();return Rows(db,"SELECT id,page,text,matched FROM historical_items WHERE doc=$p0 ORDER BY id",id);});
+        api.MapGet("/history/{id:long}",(long id)=>{using var db=store.Open();return Rows(db,"SELECT h.id,h.page,h.text,h.matched,c.description AS corrected,coalesce(c.revision,0) AS revision FROM historical_items h LEFT JOIN historical_corrections c ON c.item=h.id AND c.revision=(SELECT max(revision) FROM historical_corrections WHERE item=h.id) WHERE h.doc=$p0 ORDER BY h.id",id);});
         api.MapGet("/history/{id:long}/file",(long id)=>{using var db=store.Open();var r=Rows(db,"SELECT body FROM historical_docs WHERE id=$p0",id).SingleOrDefault();return r==null?Results.NotFound():Results.File((byte[])r["body"]!,"application/pdf");});
+        api.MapPost("/history/{id:long}/correct",(long id,CorrectionInput input,HttpContext context)=>{
+            if(string.IsNullOrWhiteSpace(input.Description))return Results.BadRequest(new{error="校订文字不能为空"});
+            using var db=store.Open();
+            return Write(db,()=>{
+                if(Rows(db,"SELECT id FROM historical_items WHERE id=$p0",id).Count==0)return Results.NotFound();
+                var current=(long)Rows(db,"SELECT coalesce(max(revision),0) AS rev FROM historical_corrections WHERE item=$p0",id)[0]["rev"]!;
+                if(current!=input.Revision)return Results.Conflict(new{error="此条目已由其他用户校订，请重新打开"});
+                Execute(db,"INSERT INTO historical_corrections VALUES($p0,$p1,$p2,$p3,$p4)",id,current+1,input.Description.Trim(),context.User.Identity!.Name,DateTimeOffset.UtcNow.ToString("O"));
+                return Results.Ok();
+            });
+        });
         api.MapPost("/history/{id:long}/match",(long id,MatchInput m)=>{using var db=store.Open();return Execute(db,"UPDATE historical_items SET matched=$p0 WHERE id=$p1",m.Requirement,id)==1?Results.Ok():Results.NotFound();});
         api.MapPost("/history",async(HttpContext c)=>{
             var form=await c.Request.ReadFormAsync();var file=form.Files.GetFile("file");
@@ -43,7 +54,10 @@ static class Documents
                 return Write(db,()=>{
                     Execute(db,"INSERT INTO historical_docs(name,hash,body,author) VALUES($p0,$p1,$p2,$p3)",Path.GetFileName(file.FileName),hash,bytes,c.User.Identity!.Name);
                     long id=(long)Rows(db,"SELECT last_insert_rowid() AS id")[0]["id"]!;
-                    for(int i=0;i<pages.Length;i++)Execute(db,"INSERT INTO historical_items(doc,page,text) VALUES($p0,$p1,$p2)",id,i+1,pages[i]);
+                    for(int i=0;i<pages.Length;i++){
+                        foreach(var entry in SplitEntries(pages[i]))
+                            Execute(db,"INSERT INTO historical_items(doc,page,text) VALUES($p0,$p1,$p2)",id,i+1,entry);
+                    }
                     return Results.Ok(new{id});});
             }finally{dir.Delete(true);}
         });
@@ -51,6 +65,15 @@ static class Documents
             if(!c.User.IsInRole("admin"))return Results.StatusCode(403);
             return Results.Ok(new{file=Path.GetFileName(Backups.Create(store,"manual"))});});
     }
+    private static IEnumerable<string> SplitEntries(string page)
+    {
+        // Split at explicit list markers or ticket IDs. Preserve the introductory text
+        // and every continuation line; unfamiliar layouts remain reviewable as a page.
+        const string boundary=@"(?m)^(?=[ \t]*(?:[-•●][ \t]+|[0-9]{1,3}[.、)][ \t]+|[A-Za-z]{2,12}[-_]\d+\b))";
+        var parts=System.Text.RegularExpressions.Regex.Split(page,boundary).Where(part=>!string.IsNullOrWhiteSpace(part)).ToArray();
+        return parts.Length==0 ? [page] : parts;
+    }
+
     public static void Extract(string input,string output)
     {
         using var pdf=UglyToad.PdfPig.PdfDocument.Open(input);
@@ -102,3 +125,4 @@ static class Documents
     }
 }
 record MatchInput(long? Requirement);
+record CorrectionInput(long Revision,string Description);
