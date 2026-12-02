@@ -1,0 +1,19 @@
+bin/
+obj/
+node_modules/
+dist/
+wwwroot/
+data/
+artifacts/
+
+# Local business data and machine credentials
+*.sqlite
+*.sqlite-*
+*.db
+backups/
+logs/
+*.pfx
+*.p12
+*.pem
+.env
+.env.*
