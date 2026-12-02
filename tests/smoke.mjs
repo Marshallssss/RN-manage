@@ -6,7 +6,8 @@ import {join} from 'node:path';
 import assert from 'node:assert/strict';
 const data=await mkdtemp(join(tmpdir(),'rn-smoke-'));
 const base='http://127.0.0.1:'+Math.floor(35000+Math.random()*15000);
-const server=spawn('artifacts/ReleaseNoteManager/ReleaseNoteManager.exe',['--headless'],{windowsHide:true,env:{...process.env,RN_URL:base,RN_DATA:data},stdio:['ignore','ignore','inherit']});
+const exe=process.env.RN_TEST_EXE??'artifacts/ReleaseNoteManager/ReleaseNoteManager.exe';
+const server=spawn(exe,['--headless'],{windowsHide:true,env:{...process.env,RN_URL:base,RN_DATA:data},stdio:['ignore','ignore','inherit']});
 let cookie='';
 async function api(path,obj){
  const r=await fetch(base+'/api/'+path,{method:obj?'POST':'GET',headers:{'X-RN-Request':'1',cookie,...(obj instanceof FormData?{}:{'Content-Type':'application/json'})},body:obj instanceof FormData?obj:JSON.stringify(obj)});
@@ -45,6 +46,6 @@ try{
  const member={name:'member',password:crypto.randomUUID()};await api('users',member);
  await checkImports(api,data,workbook);
  const backup=await api('backup',{});
- await checkRestore('artifacts/ReleaseNoteManager/ReleaseNoteManager.exe',join(data,'backups',backup.file),pdf);
+ await checkRestore(exe,join(data,'backups',backup.file),pdf);
  await api('logout',{});await api('login',member);await assert.rejects(()=>api('backup',{}));console.log('PASS login, library, repeated ID, publication, three files, PDF reimport, backup');
 }finally{server.kill();}

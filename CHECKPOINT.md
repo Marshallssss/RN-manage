@@ -11,3 +11,6 @@ Excel/旧库只读预览导入、手工恢复 CLI、自动备份保留、内网 
 
 ## 2026-12-02 迁移与恢复验证
 使用合成 Excel 和独立旧版 SQLite 副本测试预览、提交和重复提交。将在线备份恢复至第二个独立数据目录，验证四条需求及已归档 PDF 的 SHA-256 与原件相同。扩展测试位于 tests/import-recovery.mjs，通过 node tests/smoke.mjs 运行。Edge 两种分辨率回归亦通过。下一步优先完善离线 ZIP 和升级前备份回滚。
+
+## Windows x64 便携包
+packaging/portable.ps1 从全新目录发布，加入操作说明、依赖清单和声明、文件 SHA-256，生成 artifacts/ReleaseNoteManager-win-x64.zip。首次归档大小 75,787,378 字节。解压到独立路径后逐文件校验，并直接对解压的 EXE 运行发布、历史 PDF、导入和异目录恢复测试，全部通过。干净 Windows、公司内网仍须验收。下次从升级前自动备份与失败回滚开始。
