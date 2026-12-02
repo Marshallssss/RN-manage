@@ -6,10 +6,6 @@ static class Library
 {
     public static void Map(RouteGroupBuilder api,Store store)
     {
-        using(var db=store.Open())Execute(db,"""
-            CREATE TABLE IF NOT EXISTS views(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE,query TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS drafts(id INTEGER PRIMARY KEY,key TEXT UNIQUE NOT NULL,owner TEXT NOT NULL,body TEXT NOT NULL,rev INTEGER NOT NULL DEFAULT 1);
-            """);
         api.MapPost("/query",(Query q)=>{using var db=store.Open();return Search(db,q);});
         api.MapGet("/views",()=>{using var db=store.Open();return Rows(db,"SELECT * FROM views ORDER BY name");});
         api.MapPost("/views",(View v)=>{using var db=store.Open();if(string.IsNullOrWhiteSpace(v.Name))return Results.BadRequest();Execute(db,"INSERT INTO views(name,query) VALUES($p0,$p1)",v.Name,JsonSerializer.Serialize(v.Query,JsonSerializerOptions.Web));return Results.Ok();});

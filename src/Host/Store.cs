@@ -11,8 +11,19 @@ public sealed class Store
         Directory.CreateDirectory(Root);
         connectionString = new SqliteConnectionStringBuilder { DataSource = Path.Combine(Root,"rn.sqlite"), ForeignKeys=true, DefaultTimeout=5 }.ToString();
         using var db = Open();
-        Execute(db, """
-            PRAGMA journal_mode=WAL;
+        var version = Convert.ToInt32(Rows(db, "PRAGMA user_version")[0]["user_version"]);
+        if (version > 1) throw new InvalidDataException("数据库来自更高版本，请使用配套程序");
+        if (version == 1) return;
+        if (Rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' LIMIT 1").Count != 0)
+        {
+            if (Rows(db, "SELECT name FROM sqlite_schema WHERE type='table' AND name IN ('users','versions','requirements')").Count != 3)
+                throw new InvalidDataException("当前数据库不是 RN Manager 业务库");
+            Backups.Create(this, "before-schema-1");
+        }
+        Execute(db, "PRAGMA journal_mode=WAL");
+        Write(db, () =>
+        {
+            Execute(db, """
             CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,password TEXT NOT NULL,admin INTEGER NOT NULL CHECK(admin IN(0,1)));
             CREATE TABLE IF NOT EXISTS versions(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE,parent INTEGER REFERENCES versions(id));
             CREATE UNIQUE INDEX IF NOT EXISTS one_child ON versions(parent) WHERE parent IS NOT NULL;
@@ -28,7 +39,16 @@ public sealed class Store
             CREATE TABLE IF NOT EXISTS historical_docs(id INTEGER PRIMARY KEY,name TEXT NOT NULL,hash TEXT NOT NULL UNIQUE,body BLOB NOT NULL,author TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS historical_items(id INTEGER PRIMARY KEY,doc INTEGER REFERENCES historical_docs(id),page INTEGER NOT NULL,text TEXT NOT NULL,matched INTEGER REFERENCES requirements(id));
             CREATE TABLE IF NOT EXISTS revisions(item INTEGER NOT NULL,rev INTEGER NOT NULL,body TEXT NOT NULL,author TEXT NOT NULL,PRIMARY KEY(item,rev));
+            CREATE TABLE IF NOT EXISTS source_files(hash TEXT PRIMARY KEY,name TEXT NOT NULL,body BLOB NOT NULL);
+            CREATE TABLE IF NOT EXISTS import_rows(hash TEXT REFERENCES source_files(hash),source TEXT,item INTEGER REFERENCES requirements(id),reason TEXT,raw TEXT NOT NULL,PRIMARY KEY(hash,source));
+            CREATE TABLE IF NOT EXISTS views(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE,query TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS drafts(id INTEGER PRIMARY KEY,key TEXT UNIQUE NOT NULL,owner TEXT NOT NULL,body TEXT NOT NULL,rev INTEGER NOT NULL DEFAULT 1);
+            CREATE TABLE IF NOT EXISTS relations(item INTEGER REFERENCES requirements(id),other INTEGER REFERENCES requirements(id),kind TEXT NOT NULL,author TEXT NOT NULL,CHECK(item<>other),PRIMARY KEY(item,other,kind));
+            CREATE TABLE IF NOT EXISTS release_sources(release INTEGER REFERENCES releases(id),item INTEGER REFERENCES requirements(id),description TEXT NOT NULL,PRIMARY KEY(release,item));
+            PRAGMA user_version=1;
             """);
+            return true;
+        });
     }
 
     public SqliteConnection Open() { var db=new SqliteConnection(connectionString); db.Open(); return db; }

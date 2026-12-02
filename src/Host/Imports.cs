@@ -10,10 +10,6 @@ static class Imports
     record ImportRow(string Source,string Version,string Number,string Title,string Module,string Internal,string Public,string[] Tags,string? Reason);
     public static void Map(RouteGroupBuilder api,Store store)
     {
-        using(var db=store.Open())Execute(db,"""
-            CREATE TABLE IF NOT EXISTS source_files(hash TEXT PRIMARY KEY,name TEXT NOT NULL,body BLOB NOT NULL);
-            CREATE TABLE IF NOT EXISTS import_rows(hash TEXT REFERENCES source_files(hash),source TEXT,item INTEGER REFERENCES requirements(id),reason TEXT,raw TEXT NOT NULL,PRIMARY KEY(hash,source));
-            """);
         api.MapPost("/import/{kind}/{action}",async(string kind,string action,HttpContext c)=>{
             if(kind=="legacy"&&!c.User.IsInRole("admin"))return Results.StatusCode(403);
             if(kind is not ("legacy" or "xlsx")||action is not ("preview" or "commit"))return Results.NotFound();

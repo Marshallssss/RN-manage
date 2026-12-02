@@ -13,6 +13,7 @@ Directory.CreateDirectory(root);
 using var instanceLock=new FileStream(Path.Combine(root,"host.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
 if(args.Length==3 && args[0]=="--restore" && args[2]=="--confirm"){Recovery.Restore(root,args[1]);return;}
 var store=new Store(root);
+if(args.SequenceEqual(new[] { "--check-schema" }))return;
 var builder=WebApplication.CreateBuilder(new WebApplicationOptions{Args=args,ContentRootPath=AppContext.BaseDirectory});
 var address=Environment.GetEnvironmentVariable("RN_URL")??"http://127.0.0.1:3211";
 var uri=new Uri(address);

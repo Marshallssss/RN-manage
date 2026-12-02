@@ -31,3 +31,5 @@ $env:Kestrel__Certificates__Default__Location = 'CurrentUser'
 ## 开发和验证
 在 RN-manage 目录运行 packaging/build.ps1，然后运行 node tests/smoke.mjs。从 web 目录运行 node ui-check.mjs 验证 Edge 两种分辨率。构建需要 .NET 10 SDK 和 Node，便携包运行不需要安装两者或 Office。旧原型和测试位于上级目录。
 当前实测覆盖和待办见 CHECKPOINT.md。PDF 由 PdfPig 使用随包 Noto Sans SC 字体生成，Office 文件使用 Open XML SDK。
+
+首次用新版打开 v0.1.0 业务库时，程序在配置的备份目录保存并校验 before-schema-1 备份，再在同一个事务内迁移数据库。迁移失败时事务自动回滚。恢复旧版时退出程序，并用升级前的备份与原版程序配套启动。

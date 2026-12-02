@@ -3,10 +3,6 @@ static class Trace
 {
     public static void Map(RouteGroupBuilder api,Store store)
     {
-        using(var conn=store.Open())Execute(conn,"""
-            CREATE TABLE IF NOT EXISTS relations(item INTEGER REFERENCES requirements(id),other INTEGER REFERENCES requirements(id),kind TEXT NOT NULL,author TEXT NOT NULL,CHECK(item<>other),PRIMARY KEY(item,other,kind));
-            CREATE TABLE IF NOT EXISTS release_sources(release INTEGER REFERENCES releases(id),item INTEGER REFERENCES requirements(id),description TEXT NOT NULL,PRIMARY KEY(release,item));
-            """);
         api.MapGet("/trace/{id:long}",(long id)=>{using var db=store.Open();return new{
             revisions=Rows(db,"SELECT rev,author,body FROM revisions WHERE item=$p0 ORDER BY rev DESC",id),
             releases=Rows(db,"SELECT r.id,r.customer,s.description FROM release_sources s JOIN releases r ON r.id=s.release WHERE s.item=$p0 ORDER BY r.id DESC",id),
